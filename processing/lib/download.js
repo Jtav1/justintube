@@ -642,6 +642,89 @@ export async function downloadFormat(url, formatId, options = {}) {
 }
 
 /**
+ * Downloads a single, already-known-available format (by `formatId`) into a
+ * fresh temp directory rather than `MEDIA_STORAGE_DIRECTORY/original` — used
+ * by the unauthenticated `/fileDownload` route, which streams the result
+ * straight back as the HTTP response and has no upload-pipeline bookkeeping
+ * (no DB row, no rename into a per-user folder) to hand the file off to
+ * afterward. Unlike {@link downloadFormat}, this does **not** re-validate
+ * `formatId` against a live probe — the caller (the `/fileDownload` route) is
+ * expected to have just resolved it via a fresh media-catalog lookup, so
+ * re-checking here would just be a redundant yt-dlp call.
+ *
+ * The caller owns calling the returned `cleanup()` once it's done with the
+ * file (e.g. after streaming it to a response) — this function never deletes
+ * the temp directory itself on success, only on failure (nothing to clean up
+ * *for* if there's no file to serve).
+ *
+ * @param {string} url Absolute http(s) URL to download.
+ * @param {string} formatId yt-dlp format id to download.
+ * @param {object} [options] Optional yt-dlp options (see {@link parseYtDlpOptions}).
+ * @returns {Promise<{ absolutePath: string, filename: string, cleanup: () => Promise<void> }>}
+ *   Absolute path to the downloaded file, its basename, and a cleanup function
+ *   that removes the temp directory.
+ * @throws {DownloadValidationError} When `url`/`formatId` is invalid.
+ * @throws {Error} When yt-dlp fails or the output file is missing.
+ */
+export async function downloadFormatToTempDir(url, formatId, options = {}) {
+  const validatedUrl = validateDownloadUrl(url);
+  const validatedFormatId = validateFormatId(formatId);
+  const { cookies, rateLimit, retries } = options;
+
+  const tempDir = await mkdtemp(join(tmpdir(), "jt-ytdlp-filedownload-"));
+  const outputTemplate = join(tempDir, "video.%(ext)s");
+
+  logger.info(`[fileDownload] started: ${validatedUrl} (formatId=${validatedFormatId})`);
+
+  const baseArgs = [
+    "--js-runtimes",
+    "node",
+    "--no-playlist",
+    "-f",
+    `${validatedFormatId}+bestaudio/${validatedFormatId}`,
+    "--merge-output-format",
+    "mp4",
+    ...buildOptionalYtDlpArgs({ rateLimit, retries }),
+    "-o",
+    outputTemplate,
+  ];
+
+  try {
+    await withCookiesFile(cookies, (cookieArgs) =>
+      execFileAsync("yt-dlp", [...baseArgs, ...cookieArgs, "--", validatedUrl], {
+        maxBuffer: 10 * 1024 * 1024,
+      }),
+    );
+  } catch (err) {
+    await rm(tempDir, { recursive: true, force: true });
+    const stderr =
+      typeof err?.stderr === "string" && err.stderr.trim()
+        ? err.stderr.trim()
+        : err instanceof Error
+          ? err.message
+          : "yt-dlp failed";
+    logger.error({ stderr }, "[fileDownload] failed");
+    throw new Error(stderr);
+  }
+
+  const filename = readdirSync(tempDir).find((name) => name.startsWith("video."));
+  if (!filename) {
+    await rm(tempDir, { recursive: true, force: true });
+    const message = "yt-dlp finished but no output file was found";
+    logger.error({ message }, "[fileDownload] failed");
+    throw new Error(message);
+  }
+
+  logger.info(`[fileDownload] completed: ${filename}`);
+
+  return {
+    absolutePath: join(tempDir, filename),
+    filename,
+    cleanup: () => rm(tempDir, { recursive: true, force: true }),
+  };
+}
+
+/**
  * Maps a single yt-dlp format entry (from `-J` output) down to the fields a
  * client needs to offer a quality/format picker.
  *

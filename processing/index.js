@@ -4,6 +4,8 @@ import { logger } from "./lib/logger.js";
 import { requireInternalToken } from "./lib/require-internal-token.js";
 import { getTranscodeConfig } from "./lib/transcode.js";
 import { createDownloadRouter } from "./routes/download.js";
+import { createFileDownloadRouter } from "./routes/file-download.js";
+import { createLinkMediaResolveRouter } from "./routes/link-media-resolve.js";
 import { createQueueRouter } from "./routes/queue.js";
 import { createTranscodeRouter } from "./routes/transcode.js";
 import {
@@ -55,6 +57,13 @@ export function createApp(options = {}) {
   });
 
   app.use("/download", requireInternalToken, createDownloadRouter());
+
+  // Unauthenticated, local-use-only routes: let a caller build their own UI
+  // against this container directly (probe a URL's available media, then
+  // download one selected file) without going through webapi/the internal
+  // token at all.
+  app.use("/linkMediaResolve", createLinkMediaResolveRouter());
+  app.use("/fileDownload", createFileDownloadRouter());
 
   if (transcodeQueue) {
     app.use(
