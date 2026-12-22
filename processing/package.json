@@ -16,7 +16,7 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js"
   },
   "dependencies": {
-    "bullmq": "^5.80.9",
+    "bullmq": "^6.9.0",
     "chrono-node": "^2.10.1",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
