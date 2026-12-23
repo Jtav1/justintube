@@ -390,3 +390,72 @@ Removes a job from Redis (used by Web API reconciliation after failures).
 
 Success (`200`): `{ "success": true, "jobId": "<uuid>", "removed": true }`  
 Unknown id: `{ "success": false, "error": "job not found" }` (`404`)
+
+## Unauthed routes
+
+A couple of routes for using this container directly as a local video
+download/processing backend, without going through the Web API or the
+internal token.
+
+### `POST /linkMediaResolve`
+
+JSON body `{ "url": "https://..." }` (plus the shared yt-dlp options above).
+
+Success (`200`):
+
+```json
+{
+  "status": "ok",
+  "media": [
+    {
+      "mediaType": "video",
+      "thumbnailUrl": "https://.../thumb.jpg",
+      "files": [
+        { "identifier": 0, "resolution": "1920x1080", "ext": "mp4", "fps": 30, "filesizeBytes": 123456789 },
+        { "identifier": 1, "resolution": "1280x720", "ext": "mp4", "fps": 30, "filesizeBytes": 65000000 }
+      ]
+    },
+    {
+      "mediaType": "audio",
+      "thumbnailUrl": "https://.../thumb.jpg",
+      "files": [
+        { "identifier": 2, "resolution": null, "ext": "m4a", "fps": null, "filesizeBytes": 3400000 }
+      ]
+    }
+  ]
+}
+```
+
+Errors: `400 { "status": "error", "message": "…" }` (bad/missing URL), `500 { "status": "error", "message": "…" }` (yt-dlp failure).
+
+### `POST /fileDownload`
+
+JSON body `{ "url": "https://...", "identifier": 0 }` — `identifier` must come
+from a `/linkMediaResolve` response for the same URL.
+
+- Success: `200`, raw file bytes as the body, `Content-Type` set from the
+  file's extension, `Content-Disposition: attachment; filename="…"`,
+  `Content-Length` set.
+- `404 { "status": "error", "message": "identifier not found" }` — identifier
+  doesn't resolve in a fresh probe (source's formats changed, or bad identifier).
+- `400 { "status": "error", "message": "…" }` — missing/invalid url or identifier.
+- `500 { "status": "error", "message": "…" }` — yt-dlp failure.
+
+### Client implementation guide
+
+1. Resolve: `POST /linkMediaResolve` with `{ url }`. Render the `media` array
+   — group by `mediaType` ("video" quality picker, "audio" option), show
+   `resolution`/`ext`/`filesizeBytes` per `files[]` entry, use `thumbnailUrl`
+   as a preview image.
+2. Let the user pick one `files[].identifier` from whichever group/entry they want.
+3. Download: `POST /fileDownload` with `{ url, identifier }`. Treat the
+   response as a binary file download — read `Content-Disposition` for the
+   suggested filename, stream/save the body directly (e.g.
+   `fetch(...).then(r => r.blob())` in a browser, or pipe straight to a file
+   in a CLI/script).
+4. Handle `404` by re-running step 1 and re-prompting — it means the source's
+   available formats changed between resolve and download (rare, but possible
+   for live content or sites that regenerate their format ladder).
+5. No auth headers, cookies, or session state are needed — both routes are
+   unauthenticated and stateless; `identifier` is only meaningful relative to
+   the same `url`, and only until the source's format list changes.

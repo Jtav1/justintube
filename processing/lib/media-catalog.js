@@ -35,18 +35,14 @@ function buildFiles(formats, counter, lookup) {
  * Probes a URL (no download) and groups its available formats into a
  * `/linkMediaResolve`-shaped `media` array plus an `identifier -> formatId`
  * lookup for `/fileDownload` to resolve a caller's chosen identifier against
- * a fresh probe. Both routes call this same function so the grouping/ordering
- * logic (and therefore what a given identifier means) can't drift between
- * "resolve" and "download" calls.
+ * a fresh probe. Both routes call this same function so a given identifier's
+ * meaning can't drift between "resolve" and "download" calls.
  *
- * Identifiers are assigned as a single flat 0-up counter across the whole
- * response, video group first then audio group, each preserving yt-dlp's own
- * `formats` order — so the same probe result always produces the same
- * identifier for the same format. A source's available formats can still
- * change between two separate calls (e.g. live content, or the site changing
- * its encoding ladder) — that's an inherent tradeoff of re-resolving by index
- * rather than storing a persisted id, acceptable for this unauthenticated,
- * no-session tool.
+ * Identifiers are a single flat 0-up counter across the whole response
+ * (video group then audio group, each in yt-dlp's own `formats` order), so
+ * the same probe result always produces the same identifier for the same
+ * format. Formats can still change between two separate probes (e.g. live
+ * content); re-resolving by index rather than a persisted id accepts that.
  *
  * @param {string} url Absolute http(s) URL to probe.
  * @param {object} [options] Optional yt-dlp options (see {@link

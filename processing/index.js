@@ -58,10 +58,7 @@ export function createApp(options = {}) {
 
   app.use("/download", requireInternalToken, createDownloadRouter());
 
-  // Unauthenticated, local-use-only routes: let a caller build their own UI
-  // against this container directly (probe a URL's available media, then
-  // download one selected file) without going through webapi/the internal
-  // token at all.
+  // Intentionally unauthenticated, for local-only direct use of this container.
   app.use("/linkMediaResolve", createLinkMediaResolveRouter());
   app.use("/fileDownload", createFileDownloadRouter());
 

@@ -642,20 +642,13 @@ export async function downloadFormat(url, formatId, options = {}) {
 }
 
 /**
- * Downloads a single, already-known-available format (by `formatId`) into a
- * fresh temp directory rather than `MEDIA_STORAGE_DIRECTORY/original` — used
- * by the unauthenticated `/fileDownload` route, which streams the result
- * straight back as the HTTP response and has no upload-pipeline bookkeeping
- * (no DB row, no rename into a per-user folder) to hand the file off to
- * afterward. Unlike {@link downloadFormat}, this does **not** re-validate
- * `formatId` against a live probe — the caller (the `/fileDownload` route) is
- * expected to have just resolved it via a fresh media-catalog lookup, so
- * re-checking here would just be a redundant yt-dlp call.
- *
- * The caller owns calling the returned `cleanup()` once it's done with the
- * file (e.g. after streaming it to a response) — this function never deletes
- * the temp directory itself on success, only on failure (nothing to clean up
- * *for* if there's no file to serve).
+ * Downloads a single known format into a fresh temp directory (not
+ * `MEDIA_STORAGE_DIRECTORY/original`), for callers with no upload-pipeline
+ * bookkeeping to hand the file off to. Unlike {@link downloadFormat}, does not
+ * re-validate `formatId` against a live probe — the caller is expected to
+ * have just resolved it via a fresh media-catalog lookup. The caller owns
+ * calling the returned `cleanup()` once done with the file; the temp
+ * directory is only removed automatically on failure.
  *
  * @param {string} url Absolute http(s) URL to download.
  * @param {string} formatId yt-dlp format id to download.

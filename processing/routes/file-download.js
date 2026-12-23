@@ -29,10 +29,9 @@ function validateIdentifier(value) {
 /**
  * Creates the unauthenticated file-download router (`POST /` when mounted at
  * `/fileDownload`). Re-resolves `identifier` against a fresh probe of `url`
- * (same grouping/ordering as `/linkMediaResolve` — see {@link
- * module:../lib/media-catalog.buildMediaCatalog}), downloads just that
- * format into a temp directory, and streams it back as the response body,
- * deleting the temp directory once the response is done.
+ * via {@link module:../lib/media-catalog.buildMediaCatalog}, downloads that
+ * format to a temp directory, and streams it back, deleting the temp
+ * directory once the response is done.
  *
  * @returns {import('express').Router} Router handling file-download requests.
  */
