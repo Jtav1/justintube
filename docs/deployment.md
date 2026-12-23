@@ -35,7 +35,7 @@ All six default services start on `docker compose up` regardless of feature
 flags — `ENABLE_ADVANCED_SEARCH=false` disables the app-level search feature
 but doesn't stop `search` itself from running. If you don't want a container
 running at all, comment out its service block (and remove any `depends_on`
-entry pointing at it — see §12 for `processing` specifically).
+entry pointing at it — see §13 for `processing` specifically).
 
 ## 2. TLS (external, not included in this stack)
 
@@ -56,7 +56,7 @@ cp .env.example .env
 # edit .env: fill in every REQUIRED secret, set PUBLIC_APP_URL/PUBLIC_API_URL/
 # CORS_ORIGIN/API_BASE_URL to your real hostname(s)
 docker compose up -d --build
-docker compose ps   # wait for db/redis/search/webapi/processing to show healthy (see §14)
+docker compose ps   # wait for db/redis/search/webapi/processing to show healthy (see §15)
 ```
 
 `docker compose up` fails immediately with a clear error naming the missing
@@ -115,7 +115,37 @@ those two ports are actually forwarded through any router/firewall in front
 of it, or streamers/viewers will fail to connect even though the container
 itself is healthy.
 
-## 6. CORS configuration
+## 6. Building images locally instead of pulling
+
+`docker-compose.yml` references the published `ghcr.io` images for
+`webapi`/`processing`/`webview` and has no `build:` section - plain
+`docker compose up`/`pull` just pulls those. If you're developing against
+this repo and want Compose to build from your local source instead, add the
+same gitignored `docker-compose.override.yml` with a `build:` block per
+service:
+
+```yaml
+# docker-compose.override.yml
+services:
+  webapi:
+    build:
+      context: ./webapi
+  processing:
+    build:
+      context: ./processing
+  webview:
+    build:
+      context: ./webview
+```
+
+Then `docker compose up -d --build` builds and runs your local source. Some
+platforms (notably Unraid's Compose Manager plugin, combined with recent
+`buildx`/Compose versions) reject a `build:` section on an update with an
+`additional privileges requested: --allow=fs.read=...` error - another
+reason to only add `build:` locally, via the override file, rather than
+committing it to the main compose file.
+
+## 7. CORS configuration
 
 `CORS_ORIGIN` is a comma-separated allowlist of browser origins allowed to
 make credentialed requests. If it's set, only those origins are allowed
@@ -126,7 +156,7 @@ requests are **rejected entirely**. Since the webview talks to the API
 cross-origin from the browser, `CORS_ORIGIN` must be set to your real
 webview origin(s) in production or the frontend will fail to authenticate.
 
-## 7. Admin & demo accounts
+## 8. Admin & demo accounts
 
 `ADMIN_USERNAME`/`ADMIN_PASSWORD` seed a single admin account on first boot
 (idempotent — won't overwrite on later boots). Leave both blank to skip
@@ -137,13 +167,13 @@ extra demo accounts (`User1`, `User2`, `Mod1`), all sharing the password
 `"password"`, one of which is a moderator. **Never enable this in a real
 deployment.**
 
-## 8. API docs exposure
+## 9. API docs exposure
 
 `ENABLE_API_DOCS` (default `false` here) controls whether `GET /docs`
 (Scalar UI) and `GET /openapi.json` are mounted at all. Keep this `false` in
 production unless you specifically want your full API schema public.
 
-## 9. `API_BASE_URL` is injected at container start, not baked in
+## 10. `API_BASE_URL` is injected at container start, not baked in
 
 `webview`'s Docker image contains no baked-in API URL. At container start,
 `webview/docker-entrypoint.sh` writes the `API_BASE_URL` env var into a
@@ -175,14 +205,14 @@ It typically equals `API_BASE_URL`'s value. Set it to an `https://` host to
 enable Twitter/X Player Card inline video playback — over `http://` the
 unfurl page falls back to a rich card with a thumbnail only, no inline play.
 
-## 10. Redis auth
+## 11. Redis auth
 
 `redis` requires a password (`REDIS_PASSWORD`, wired via `--requirepass`).
 `processing` is the only other service that talks to Redis directly and
 picks up the same var. There's no TLS between `processing` and `redis` in
 this stack — both run on the internal compose network only.
 
-## 11. yt-dlp version
+## 12. yt-dlp version
 
 `processing/Dockerfile` installs the latest `yt-dlp` and `yt-dlp-ejs` on
 every image build rather than pinning specific versions. Tradeoff: this
@@ -193,7 +223,7 @@ silently start failing downloads from a given site over time. Rebuild the
 `processing` image periodically to pick up new yt-dlp releases, even without
 any code change in this repo.
 
-## 12. Running without the `processing` container
+## 13. Running without the `processing` container
 
 `ENABLE_TRANSCODING` and `ENABLE_VIDEO_IMPORTS` (both default `true` on
 `webapi`) gate every outbound call `webapi` makes to `processing`. Set either
@@ -211,7 +241,7 @@ until `processing` reports healthy. To actually remove `processing` from the
 stack, comment out (or delete) both the `processing` service block and that
 `depends_on` entry on `webapi`.
 
-## 13. Storage directory provisioning
+## 14. Storage directory provisioning
 
 `webapi` and `processing` both run as a non-root `app` user. Each image
 bakes uid/gid 1001 at build time, but `docker-compose.yml` sets `PUID`/`PGID`
@@ -229,7 +259,7 @@ privileges, and the app itself creates the subdirectories it needs
 `themes/`) at startup. No manual `mkdir`/`chown` on the host is required for
 any of these paths, including on a completely fresh deployment.
 
-## 14. Health checks & startup ordering
+## 15. Health checks & startup ordering
 
 `db`, `redis`, `search`, `webapi`, and `processing` each declare a
 `healthcheck:` block directly in `docker-compose.yml`; `streaming` (once
@@ -242,7 +272,7 @@ so every service ends up reporting a health status, `webview` included.
 ps` shows each service's health status — expect a `starting` → `healthy`
 transition over the first ~15-30 seconds per service.
 
-## 15. Explicitly out of scope
+## 16. Explicitly out of scope
 
 - **TLS termination** — assumed external (see §2).
 - **Secrets management/vaulting** — `.env` is a plain file; for a real
@@ -261,13 +291,13 @@ transition over the first ~15-30 seconds per service.
   design (`concurrency: 1`); running multiple `processing` replicas isn't
   tested or documented here.
 
-## 16. Known constraints
+## 17. Known constraints
 
 - The webview's Content-Security-Policy leaves `connect-src`, `img-src`, and
   `media-src` permissive (`'self' *`) rather than scoped to the real API
   origin. `img-src` and `media-src` need this because banners/avatars and
   video streams are served cross-origin from the API. `API_BASE_URL` is now
-  known at container start (see §9), so `nginx.conf` could in principle
+  known at container start (see §10), so `nginx.conf` could in principle
   template all three directives to that exact origin, but doing so isn't
   implemented here. Every other CSP directive is strict.
 - **Link-unfurl: hardcoded internal proxy address.** `webview/nginx.conf`

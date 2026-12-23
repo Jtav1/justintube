@@ -30,12 +30,12 @@ Once you do that, you can run the docker-compose.yml. Make sure you completely r
 
 ```bash
 cp .env.example .env 
-docker compose up -d --build
+docker compose up -d
 ```
 
 That should work; if it didn't then I have lost my way.
 
-I also do build the docker images myself in the github repo **so you can delete the build sections in the docker-compose and just specify images that reference those.**
+`docker-compose.yml` references the images I build myself in the github repo, no local build needed. If you're developing against this repo and want Compose to build from your local source instead, see [docs/deployment.md](docs/deployment.md#6-building-images-locally-instead-of-pulling) for adding a `docker-compose.override.yml` with `build:` sections.
 
 Compose brings up MySQL, Redis, Meilisearch, the processing service, the API, and the web view (shared media volume). `docker compose up` will refuse to start if a required secret in `.env` is left blank. See [processing/README.md](processing/README.md) for download/transcode details, and [docs/deployment.md](docs/deployment.md) for production hardening notes (TLS assumptions, secrets, network exposure, etc.). Currently all of these are required, I may in the future break it out and allow you to run the system without the extra containers and an existing DB. 
 

@@ -35,6 +35,12 @@ async function createSequelize() {
         },
         dialectOptions: {
           charset: "utf8mb4",
+          // MySQL 8's default caching_sha2_password auth plugin needs the
+          // server's RSA public key, which mysql2 refuses to fetch over a
+          // plaintext connection unless this is set. db is only reachable
+          // over the private compose network (see docs/deployment.md §5),
+          // so there's no untrusted path for a key swap to happen on.
+          allowPublicKeyRetrieval: true,
         },
       },
     );
