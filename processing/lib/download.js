@@ -642,6 +642,82 @@ export async function downloadFormat(url, formatId, options = {}) {
 }
 
 /**
+ * Downloads a single known format into a fresh temp directory (not
+ * `MEDIA_STORAGE_DIRECTORY/original`), for callers with no upload-pipeline
+ * bookkeeping to hand the file off to. Unlike {@link downloadFormat}, does not
+ * re-validate `formatId` against a live probe — the caller is expected to
+ * have just resolved it via a fresh media-catalog lookup. The caller owns
+ * calling the returned `cleanup()` once done with the file; the temp
+ * directory is only removed automatically on failure.
+ *
+ * @param {string} url Absolute http(s) URL to download.
+ * @param {string} formatId yt-dlp format id to download.
+ * @param {object} [options] Optional yt-dlp options (see {@link parseYtDlpOptions}).
+ * @returns {Promise<{ absolutePath: string, filename: string, cleanup: () => Promise<void> }>}
+ *   Absolute path to the downloaded file, its basename, and a cleanup function
+ *   that removes the temp directory.
+ * @throws {DownloadValidationError} When `url`/`formatId` is invalid.
+ * @throws {Error} When yt-dlp fails or the output file is missing.
+ */
+export async function downloadFormatToTempDir(url, formatId, options = {}) {
+  const validatedUrl = validateDownloadUrl(url);
+  const validatedFormatId = validateFormatId(formatId);
+  const { cookies, rateLimit, retries } = options;
+
+  const tempDir = await mkdtemp(join(tmpdir(), "jt-ytdlp-filedownload-"));
+  const outputTemplate = join(tempDir, "video.%(ext)s");
+
+  logger.info(`[fileDownload] started: ${validatedUrl} (formatId=${validatedFormatId})`);
+
+  const baseArgs = [
+    "--js-runtimes",
+    "node",
+    "--no-playlist",
+    "-f",
+    `${validatedFormatId}+bestaudio/${validatedFormatId}`,
+    "--merge-output-format",
+    "mp4",
+    ...buildOptionalYtDlpArgs({ rateLimit, retries }),
+    "-o",
+    outputTemplate,
+  ];
+
+  try {
+    await withCookiesFile(cookies, (cookieArgs) =>
+      execFileAsync("yt-dlp", [...baseArgs, ...cookieArgs, "--", validatedUrl], {
+        maxBuffer: 10 * 1024 * 1024,
+      }),
+    );
+  } catch (err) {
+    await rm(tempDir, { recursive: true, force: true });
+    const stderr =
+      typeof err?.stderr === "string" && err.stderr.trim()
+        ? err.stderr.trim()
+        : err instanceof Error
+          ? err.message
+          : "yt-dlp failed";
+    logger.error({ stderr }, "[fileDownload] failed");
+    throw new Error(stderr);
+  }
+
+  const filename = readdirSync(tempDir).find((name) => name.startsWith("video."));
+  if (!filename) {
+    await rm(tempDir, { recursive: true, force: true });
+    const message = "yt-dlp finished but no output file was found";
+    logger.error({ message }, "[fileDownload] failed");
+    throw new Error(message);
+  }
+
+  logger.info(`[fileDownload] completed: ${filename}`);
+
+  return {
+    absolutePath: join(tempDir, filename),
+    filename,
+    cleanup: () => rm(tempDir, { recursive: true, force: true }),
+  };
+}
+
+/**
  * Maps a single yt-dlp format entry (from `-J` output) down to the fields a
  * client needs to offer a quality/format picker.
  *
