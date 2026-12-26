@@ -13,7 +13,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "emoji-picker-react": "^4.22.2",
     "hls.js": "^1.6.17",
     "lucide-react": "^1.27.0",
